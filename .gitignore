@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+target/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+*.log
+client/lib/hooks/@date-fns/
+.vscode/
+*.log
