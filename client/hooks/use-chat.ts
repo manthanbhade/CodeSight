@@ -12,6 +12,12 @@ import { queryKeys } from "@/lib/query-keys";
 import { streamChatMessage } from "@/lib/stream-chat";
 import { toast } from "@/components/ui/toast";
 
+function uniqueMessages(messages: ChatMessage[]): ChatMessage[] {
+  return Array.from(
+    new Map(messages.map((message) => [message.id, message])).values()
+  );
+}
+
 export function useChatSessions(repositoryId: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.chat.sessions(repositoryId),
@@ -23,7 +29,10 @@ export function useChatSessions(repositoryId: string, enabled = true) {
 export function useChatMessages(sessionId: string | null) {
   return useQuery({
     queryKey: queryKeys.chat.messages(sessionId ?? ""),
-    queryFn: () => api.getMessages(sessionId!),
+    queryFn: async () => {
+      const messages = await api.getMessages(sessionId!);
+      return uniqueMessages(messages);
+    },
     enabled: Boolean(sessionId),
   });
 }
@@ -32,13 +41,20 @@ export function useCreateChatSession(repositoryId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (title?: string) => api.createSession(repositoryId, title),
+    mutationFn: (title?: string) =>
+      api.createSession(repositoryId, title),
+
     onSuccess: (session) => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.chat.sessions(repositoryId),
       });
-      queryClient.setQueryData(queryKeys.chat.messages(session.id), []);
+
+      queryClient.setQueryData(
+        queryKeys.chat.messages(session.id),
+        []
+      );
     },
+
     onError: (error: Error) => {
       toast.add({
         title: "Could not create chat",
@@ -51,19 +67,24 @@ export function useCreateChatSession(repositoryId: string) {
 
 export function useStreamChat(sessionId: string | null) {
   const queryClient = useQueryClient();
+
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState("");
+
   const abortRef = useRef<AbortController | null>(null);
 
   const send = useCallback(
     async (content: string) => {
-      if (!sessionId || !content.trim() || streaming) return;
+      if (!sessionId || !content.trim() || abortRef.current) {
+        return;
+      }
 
-      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      const optimisticId = `temp-${Date.now()}`;
+      const queryKey = queryKeys.chat.messages(sessionId);
+      const optimisticId = `temp-${crypto.randomUUID()}`;
+
       const optimistic: ChatMessage = {
         id: optimisticId,
         role: "USER",
@@ -72,59 +93,81 @@ export function useStreamChat(sessionId: string | null) {
         createdAt: new Date().toISOString(),
       };
 
-      queryClient.setQueryData<ChatMessage[]>(
-        queryKeys.chat.messages(sessionId),
-        (prev) => [...(prev ?? []), optimistic]
-      );
-
       setStreaming(true);
       setStreamText("");
 
       try {
+        await queryClient.cancelQueries({ queryKey });
+
+        queryClient.setQueryData<ChatMessage[]>(
+          queryKey,
+          (prev) =>
+            uniqueMessages([...(prev ?? []), optimistic])
+        );
+
         await streamChatMessage(sessionId, content.trim(), {
           signal: controller.signal,
+
           onUserMessage: (message) => {
             queryClient.setQueryData<ChatMessage[]>(
-              queryKeys.chat.messages(sessionId),
-              (prev) => [
-                ...(prev ?? []).filter((m) => m.id !== optimisticId),
-                message,
-              ]
+              queryKey,
+              (prev) =>
+                uniqueMessages([
+                  ...(prev ?? []).filter(
+                    (m) => m.id !== optimisticId
+                  ),
+                  message,
+                ])
             );
           },
+
           onToken: (token) => {
             setStreamText((prev) => prev + token);
           },
+
           onAssistantMessage: (message) => {
             queryClient.setQueryData<ChatMessage[]>(
-              queryKeys.chat.messages(sessionId),
-              (prev) => [...(prev ?? []), message]
+              queryKey,
+              (prev) =>
+                uniqueMessages([...(prev ?? []), message])
             );
+
             setStreamText("");
           },
         });
       } catch (err) {
-        if ((err as Error).name === "AbortError") return;
-        toast.add({
-          title: "Message failed",
-          description: err instanceof Error ? err.message : "Unknown error",
-          type: "error",
-        });
-        queryClient.setQueryData<ChatMessage[]>(
-          queryKeys.chat.messages(sessionId),
-          (prev) => (prev ?? []).filter((m) => m.id !== optimisticId)
-        );
-        setStreamText("");
+        if ((err as Error).name !== "AbortError") {
+          toast.add({
+            title: "Message failed",
+            description:
+              err instanceof Error
+                ? err.message
+                : "Unknown error",
+            type: "error",
+          });
+        }
       } finally {
+        queryClient.setQueryData<ChatMessage[]>(
+          queryKey,
+          (prev) =>
+            (prev ?? []).filter(
+              (m) => m.id !== optimisticId
+            )
+        );
+
+        abortRef.current = null;
+
+        setStreamText("");
         setStreaming(false);
+
+        void queryClient.invalidateQueries({ queryKey });
       }
     },
-    [sessionId, streaming, queryClient]
+    [sessionId, queryClient]
   );
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
-    setStreaming(false);
   }, []);
 
   return { send, stop, streaming, streamText };

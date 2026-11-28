@@ -75,12 +75,15 @@ public class ChatService {
     }
 
     @Transactional(readOnly = true)
-    public List<ChatMessageResponse> getMessages(UUID userId, UUID sessionId) {
-        ChatSession session = requireSession(userId, sessionId);
-        return chatMessageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId()).stream()
-                .map(this::toMessageResponse)
-                .toList();
-    }
+public List<ChatMessageResponse> getMessages(UUID userId, UUID sessionId) {
+    ChatSession session = requireSession(userId, sessionId);
+
+    repoService.requireOwned(session.getRepositoryId(), userId);
+
+    return chatMessageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId()).stream()
+            .map(this::toMessageResponse)
+            .toList();
+}
 
     @Transactional(readOnly = true)
     public ChatSession requireSession(UUID userId, UUID sessionId) {

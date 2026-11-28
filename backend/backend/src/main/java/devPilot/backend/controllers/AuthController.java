@@ -3,6 +3,7 @@ package devPilot.backend.controllers;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,12 +14,11 @@ import devPilot.backend.security.AppUserPrincipal;
 import devPilot.backend.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 
-
-
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
+
     private final CurrentUser currentUser;
 
     @GetMapping("/login-url")
@@ -26,11 +26,16 @@ public class AuthController {
         return Map.of("url", "/oauth2/authorization/github");
     }
 
+    @GetMapping("/csrf")
+    public CsrfToken csrf(CsrfToken csrfToken) {
+        return csrfToken;
+    }
 
     @GetMapping("/me")
     public ResponseEntity<UserResponse> me() {
         AppUserPrincipal principal = currentUser.require();
         User user = principal.getUser();
+
         return ResponseEntity.ok(new UserResponse(
                 user.getId(),
                 user.getGithubId(),
@@ -38,5 +43,4 @@ public class AuthController {
                 user.getDisplayName(),
                 user.getAvatarUrl()));
     }
-    
 }

@@ -1,4 +1,9 @@
-import { getApiBaseUrl, ApiError, type ChatMessage } from "@/lib/api";
+import {
+  getApiBaseUrl,
+  getCsrfToken,
+  ApiError,
+  type ChatMessage,
+} from "@/lib/api";
 
 export type StreamChatHandlers = {
   onUserMessage?: (message: ChatMessage) => void;
@@ -14,12 +19,19 @@ export async function streamChatMessage(
   content: string,
   handlers: StreamChatHandlers = {}
 ): Promise<void> {
+
+  // Fetch CSRF token before sending chat request
+  const csrf = await getCsrfToken();
+
   const res = await fetch(
     `${getApiBaseUrl()}/api/chat/sessions/${sessionId}/messages`,
     {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        [csrf.headerName]: csrf.token,
+      },
       body: JSON.stringify({ content }),
       signal: handlers.signal,
     }
@@ -74,15 +86,21 @@ export async function streamChatMessage(
         if (event === "token") {
           handlers.onToken?.(JSON.parse(data) as string);
         } else if (event === "user_message") {
-          handlers.onUserMessage?.(JSON.parse(data) as ChatMessage);
+          handlers.onUserMessage?.(
+            JSON.parse(data) as ChatMessage
+          );
         } else if (event === "assistant_message") {
-          handlers.onAssistantMessage?.(JSON.parse(data) as ChatMessage);
+          handlers.onAssistantMessage?.(
+            JSON.parse(data) as ChatMessage
+          );
         } else if (event === "done") {
           handlers.onDone?.();
         }
       } catch (err) {
         handlers.onError?.(
-          err instanceof Error ? err : new Error("Failed to parse SSE event")
+          err instanceof Error
+            ? err
+            : new Error("Failed to parse SSE event")
         );
       }
     }

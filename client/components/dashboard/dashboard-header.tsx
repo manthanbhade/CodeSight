@@ -15,8 +15,6 @@ type FilterStatus = "ALL" | IndexStatus;
 type DashboardHeaderProps = {
   search: string;
   onSearchChange: (value: string) => void;
-  visibility: "all" | "public" | "private";
-  onVisibilityChange: (value: "all" | "public" | "private") => void;
   status: FilterStatus;
   onStatusChange: (value: FilterStatus) => void;
   totalCount?: number;
@@ -24,12 +22,6 @@ type DashboardHeaderProps = {
   onSync: () => void;
   isSyncing?: boolean;
 };
-
-const visibilityFilters = [
-  { value: "all" as const, label: "All" },
-  { value: "public" as const, label: "Public" },
-  { value: "private" as const, label: "Private" },
-];
 
 const statusFilters: { value: FilterStatus; label: string }[] = [
   { value: "ALL", label: "All" },
@@ -67,8 +59,6 @@ function FilterPill({
 export function DashboardHeader({
   search,
   onSearchChange,
-  visibility,
-  onVisibilityChange,
   status,
   onStatusChange,
   totalCount,
@@ -82,14 +72,16 @@ export function DashboardHeader({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <SidebarTrigger className="-ml-1 mt-0.5" />
+
             <div className="min-w-0">
               <h1 className="font-heading text-xl font-semibold tracking-tight">
                 Repositories
               </h1>
+
               <p className="text-sm text-muted-foreground">
                 {totalCount != null
                   ? `${totalCount} connected · ${readyCount ?? 0} ready`
-                  : "Sync and index a repo to start chatting"}
+                  : "Sync and index a public repo to start chatting"}
               </p>
             </div>
           </div>
@@ -97,13 +89,15 @@ export function DashboardHeader({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative min-w-[220px] flex-1 sm:min-w-[280px]">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+
               <Input
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search repositories…"
+                placeholder="Search repositories..."
                 className="border-dashed bg-background pl-9 shadow-sm"
               />
             </div>
+
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -117,6 +111,7 @@ export function DashboardHeader({
                 />
                 Sync
               </Button>
+
               <ModeToggle />
             </div>
           </div>
@@ -125,25 +120,18 @@ export function DashboardHeader({
         <Separator className="opacity-60" />
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-medium text-muted-foreground">
-              Visibility
+          <div className="flex items-center gap-2">
+            <span className="size-2 rounded-full bg-emerald-500" />
+            <span className="text-xs font-medium text-muted-foreground">
+              Public repositories only
             </span>
-            {visibilityFilters.map((filter) => (
-              <FilterPill
-                key={filter.value}
-                active={visibility === filter.value}
-                onClick={() => onVisibilityChange(filter.value)}
-              >
-                {filter.label}
-              </FilterPill>
-            ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs font-medium text-muted-foreground">
               Status
             </span>
+
             {statusFilters.map((filter) => (
               <FilterPill
                 key={filter.value}

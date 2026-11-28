@@ -2,6 +2,11 @@ target/
 .git/
 .idea/
 .vscode/
+
 .env
 .env.*
 *.log
+
+**/application-local.properties
+**/*.pem
+**/*.key

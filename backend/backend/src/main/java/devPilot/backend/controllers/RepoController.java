@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import devPilot.backend.dto.IndexStatusResponse;
 import devPilot.backend.dto.RepositoryResponse;
 import devPilot.backend.entity.Repository;
+import devPilot.backend.exceptions.RateLimitExceededException;
+import devPilot.backend.security.ApiRateLimiter;
 import devPilot.backend.security.CurrentUser;
 import devPilot.backend.service.RepoService;
 import devPilot.backend.service.indexing.IndexingService;
@@ -27,37 +29,66 @@ public class RepoController {
 
     private final CurrentUser currentUser;
     private final RepoService repoService;
-
     private final IndexingService indexingService;
+    private final ApiRateLimiter apiRateLimiter;
 
     @GetMapping
     public List<RepositoryResponse> list(
-            @RequestParam(name = "refresh", defaultValue = "true") boolean refresh) {
+            @RequestParam(name = "refresh",
+                          defaultValue = "true") boolean refresh) {
+
         UUID userId = currentUser.require().getId();
+
         if (refresh) {
+
+            if (!apiRateLimiter.allow(
+                    userId, "repo-refresh", 5, 60_000)) {
+
+                throw new RateLimitExceededException(
+                        "Too many repository refresh requests.");
+            }
+
             return repoService.syncAndListRepos(userId);
         }
+
         return repoService.listStored(userId);
     }
 
     @GetMapping("/{id}")
     public RepositoryResponse get(@PathVariable UUID id) {
+
         UUID userId = currentUser.require().getId();
-        return repoService.toResponse(repoService.requireOwned(id, userId));
+
+        return repoService.toResponse(
+                repoService.requireOwned(id, userId));
     }
 
     @PostMapping("/{id}/index")
-    public ResponseEntity<RepositoryResponse> index(@PathVariable UUID id) {
+    public ResponseEntity<RepositoryResponse> index(
+            @PathVariable UUID id) {
+
         UUID userId = currentUser.require().getId();
+
+        if (!apiRateLimiter.allow(
+                userId, "repo-index", 3, 600_000)) {
+
+            throw new RateLimitExceededException(
+                    "Indexing limit exceeded. Please try again later.");
+        }
+
         Repository repo = indexingService.startIndexing(id, userId);
+
         indexingService.indexAsync(id, userId);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(repoService.toResponse(repo));
+
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(repoService.toResponse(repo));
     }
 
     @GetMapping("/{id}/status")
     public IndexStatusResponse status(@PathVariable UUID id) {
+
         UUID userId = currentUser.require().getId();
+
         return repoService.status(id, userId);
     }
-
 }

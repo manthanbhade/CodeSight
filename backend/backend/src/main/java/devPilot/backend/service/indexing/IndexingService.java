@@ -45,8 +45,9 @@ public class IndexingService {
     private long maxFileBytes;
 
     public Repository startIndexing(UUID repoId, UUID userId) {
-        Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
-                .orElseThrow(() -> new NotFoundException("Repository not found"));
+       Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
+        .filter(r -> !r.isPrivate())
+        .orElseThrow(() -> new NotFoundException("Repository not found"));
 
         if (repo.getIndexStatus() == IndexStatus.INDEXING) {
             throw new BadRequestException("Repository is already being indexed");
@@ -67,16 +68,22 @@ public class IndexingService {
             doIndex(repoId, userId);
         } catch (Exception ex) {
             log.error("Indexing failed for repo {}", repoId, ex);
-            markFailed(repoId, ex.getMessage());
+           repositoryRepository.findByIdAndUserId(repoId, userId)
+        .filter(r -> !r.isPrivate())
+        .ifPresent(r -> markFailed(repoId, "Repository indexing failed"));
         }
     }
 
 
       private void doIndex(UUID repoId, UUID userId) {
-        Repository repo = repositoryRepository.findById(repoId)
-                .orElseThrow(() -> new NotFoundException("Repository not found"));
+    Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
+            .filter(r -> !r.isPrivate())
+            .orElseThrow(() -> new NotFoundException("Repository not found"));
         String token = userService.decryptAccessToken(userService.requiredById(userId));
-
+           if (!gitHubApiClient.isRepositoryPublic(
+        token, repo.getOwner(), repo.getName())) {
+    throw new NotFoundException("Repository is not public");
+}
         deleteExistingVectors(repoId.toString());
 
         Map<String, Object> tree = gitHubApiClient.getRepoTree(

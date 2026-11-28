@@ -22,42 +22,48 @@ type FilterStatus = "ALL" | IndexStatus;
 export function RepoDashboard() {
   const reposQuery = useRepos();
   const refresh = useRefreshRepos();
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<FilterStatus>("ALL");
-  const [visibility, setVisibility] = useState<"all" | "public" | "private">(
-    "all"
-  );
+
+  const publicRepos = useMemo(() => {
+    return (reposQuery.data ?? []).filter(
+      (repo) => repo.isPrivate === false
+    );
+  }, [reposQuery.data]);
 
   const filtered = useMemo(() => {
-    const list = reposQuery.data ?? [];
     const q = search.trim().toLowerCase();
 
-    return list.filter((repo) => {
-      if (status !== "ALL" && repo.indexStatus !== status) return false;
-      if (visibility === "private" && !repo.isPrivate) return false;
-      if (visibility === "public" && repo.isPrivate) return false;
+    return publicRepos.filter((repo) => {
+      if (status !== "ALL" && repo.indexStatus !== status) {
+        return false;
+      }
+
       if (!q) return true;
+
       return (
         repo.fullName.toLowerCase().includes(q) ||
         (repo.description ?? "").toLowerCase().includes(q) ||
         (repo.language ?? "").toLowerCase().includes(q)
       );
     });
-  }, [reposQuery.data, search, status, visibility]);
+  }, [publicRepos, search, status]);
 
-  const readyCount =
-    reposQuery.data?.filter((r) => r.indexStatus === "READY").length ?? 0;
+  const readyCount = publicRepos.filter(
+    (repo) => repo.indexStatus === "READY"
+  ).length;
 
   return (
     <div className="flex min-h-full flex-col">
       <DashboardHeader
         search={search}
         onSearchChange={setSearch}
-        visibility={visibility}
-        onVisibilityChange={setVisibility}
         status={status}
         onStatusChange={setStatus}
-        totalCount={reposQuery.data?.length}
+        totalCount={
+          reposQuery.data ? publicRepos.length : undefined
+        }
         readyCount={readyCount}
         onSync={() => refresh.mutate()}
         isSyncing={refresh.isPending || reposQuery.isFetching}
@@ -78,12 +84,17 @@ export function RepoDashboard() {
               <EmptyMedia variant="icon">
                 <FolderGit2 />
               </EmptyMedia>
-              <EmptyTitle>Couldn’t load repositories</EmptyTitle>
+
+              <EmptyTitle>Could not load repositories</EmptyTitle>
+
               <EmptyDescription>
                 {(reposQuery.error as Error).message}
               </EmptyDescription>
             </EmptyHeader>
-            <Button onClick={() => void reposQuery.refetch()}>Try again</Button>
+
+            <Button onClick={() => void reposQuery.refetch()}>
+              Try again
+            </Button>
           </Empty>
         )}
 
@@ -93,9 +104,12 @@ export function RepoDashboard() {
               <EmptyMedia variant="icon">
                 <FolderGit2 />
               </EmptyMedia>
-              <EmptyTitle>No repositories match</EmptyTitle>
+
+              <EmptyTitle>No public repositories match</EmptyTitle>
+
               <EmptyDescription>
                 Try clearing filters or syncing again.
+                CodeSight currently supports public repositories only.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>

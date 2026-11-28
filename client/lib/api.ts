@@ -59,7 +59,6 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-
 export class ApiError extends Error {
   status: number;
 
@@ -70,11 +69,28 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl() {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || "";;
+  return process.env.NEXT_PUBLIC_API_BASE_URL || "";
 }
 
 export function getGithubLoginUrl() {
   return `${getApiBaseUrl()}/oauth2/authorization/github`;
+}
+
+// CSRF token retrieval
+export async function getCsrfToken(): Promise<{
+  token: string;
+  headerName: string;
+}> {
+  const res = await fetch(`${getApiBaseUrl()}/api/auth/csrf`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new ApiError(res.status, "Failed to fetch CSRF token");
+  }
+
+  return res.json();
 }
 
 async function parseError(res: Response): Promise<string> {
@@ -86,17 +102,26 @@ async function parseError(res: Response): Promise<string> {
   }
 }
 
+// Centralized API requests with CSRF protection
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+
+  // Attach CSRF token to state-changing requests
+  if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
+    const csrf = await getCsrfToken();
+    headers.set(csrf.headerName, csrf.token);
+  }
+
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
 
   if (!res.ok) {
@@ -112,6 +137,7 @@ export async function apiFetch<T>(
 
 export const api = {
   me: () => apiFetch<User>("/api/auth/me"),
+
   logout: () =>
     apiFetch<void>("/api/auth/logout", {
       method: "POST",
@@ -119,20 +145,29 @@ export const api = {
 
   listRepos: (refresh = true) =>
     apiFetch<Repository[]>(`/api/repos?refresh=${refresh}`),
-  getRepo: (id: string) => apiFetch<Repository>(`/api/repos/${id}`),
+
+  getRepo: (id: string) =>
+    apiFetch<Repository>(`/api/repos/${id}`),
+
   startIndex: (id: string) =>
-    apiFetch<Repository>(`/api/repos/${id}/index`, { method: "POST" }),
+    apiFetch<Repository>(`/api/repos/${id}/index`, {
+      method: "POST",
+    }),
+
   indexStatus: (id: string) =>
     apiFetch<IndexStatusResponse>(`/api/repos/${id}/status`),
-   createSession: (repositoryId: string, title?: string) =>
+
+  createSession: (repositoryId: string, title?: string) =>
     apiFetch<ChatSession>("/api/chat/sessions", {
       method: "POST",
       body: JSON.stringify({ repositoryId, title }),
     }),
+
   listSessions: (repositoryId: string) =>
     apiFetch<ChatSession[]>(
       `/api/chat/sessions?repositoryId=${encodeURIComponent(repositoryId)}`
     ),
+
   getMessages: (sessionId: string) =>
     apiFetch<ChatMessage[]>(`/api/chat/sessions/${sessionId}`),
 };

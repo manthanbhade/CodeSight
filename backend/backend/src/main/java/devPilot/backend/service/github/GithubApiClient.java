@@ -35,6 +35,7 @@ public class GithubApiClient {
                     .get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/user/repos")
+                            .queryParam("visibility", "public")
                             .queryParam("affiliation", "owner,collaborator,organization_member")
                             .queryParam("sort", "updated")
                             .queryParam("per_page", 100)
@@ -45,7 +46,9 @@ public class GithubApiClient {
             if (pageRepos == null || pageRepos.isEmpty()) {
                 break;
             }
-            all.addAll(pageRepos);
+            all.addAll(pageRepos.stream()
+        .filter(repo -> Boolean.FALSE.equals(repo.get("private")))
+        .toList());
             if (pageRepos.size() < 100) {
                 break;
             }
@@ -53,6 +56,18 @@ public class GithubApiClient {
         }
         return all;
     }
+
+      public boolean isRepositoryPublic(String accessToken, String owner, String repo) {
+    Map<String, Object> metadata = client(accessToken)
+            .get()
+            .uri("/repos/{owner}/{repo}", owner, repo)
+            .retrieve()
+            .body(MAP);
+
+    return metadata != null
+            && Boolean.FALSE.equals(metadata.get("private"))
+            && "public".equals(metadata.get("visibility"));
+}
 
       public Map<String, Object> getRepoTree(String accessToken, String owner, String repo, String branch) {
         return client(accessToken)
@@ -84,7 +99,7 @@ public class GithubApiClient {
     }
     
     private RestClient client(String accessToken){
-          return restClientBuilder
+          return restClientBuilder.clone()
                 .baseUrl(API_BASE)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")

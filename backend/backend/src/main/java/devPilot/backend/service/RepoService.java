@@ -75,17 +75,22 @@ public class RepoService {
 
     
     @Transactional(readOnly = true)
-    public List<RepositoryResponse> listStored(UUID userId) {
-        return repositoryRepository.findByUserIdOrderByFullNameAsc(userId).stream()
-                .map(this::toResponse)
-                .toList();
-    }
+public List<RepositoryResponse> listStored(UUID userId) {
+    return repositoryRepository
+            .findByUserIdOrderByFullNameAsc(userId)
+            .stream()
+            .filter(repo -> !repo.isPrivate())
+            .map(this::toResponse)
+            .toList();
+}
     
-    @Transactional(readOnly = true)
-    public Repository requireOwned(UUID repoId, UUID userId) {
-        return repositoryRepository.findByIdAndUserId(repoId, userId)
-                .orElseThrow(() -> new NotFoundException("Repository not found"));
-    }
+   @Transactional(readOnly = true)
+public Repository requireOwned(UUID repoId, UUID userId) {
+    return repositoryRepository
+            .findByIdAndUserId(repoId, userId)
+            .filter(repo -> !repo.isPrivate())
+            .orElseThrow(() -> new NotFoundException("Repository not found"));
+}
 
     
     @Transactional(readOnly = true)

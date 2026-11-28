@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api";
 
 export interface AuthUser {
   id?: number | string;
@@ -43,15 +44,13 @@ export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async () => {
-      await fetch(`${API_BASE_URL}/api/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
-    },
-    onSettled: () => {
+    mutationFn: () => api.logout(),
+
+    onSuccess: () => {
       queryClient.setQueryData(["currentUser"], null);
-      queryClient.invalidateQueries({ queryKey: ["currentUser"] });
+      queryClient.invalidateQueries({
+        queryKey: ["currentUser"],
+      });
     },
   });
 }
